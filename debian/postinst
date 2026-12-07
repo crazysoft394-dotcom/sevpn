@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+# Server-list cache, shared by root (GUI via pkexec) and the user (CLI); sticky like /tmp.
+mkdir -p /var/cache/sevpn
+chmod 1777 /var/cache/sevpn
+# Pick up the no-SNI drop-in for the SoftEther client service.
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    systemctl try-restart softether-vpnclient.service || true
+fi
+#DEBHELPER#

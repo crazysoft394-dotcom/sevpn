@@ -1,0 +1,32 @@
+[package]
+name = "sevpn"
+version = "0.1.5"
+edition = "2024"
+description = "VPN Gate server list and VPN client"
+
+[dependencies]
+base64 = "0.23.1"
+csv = "1.4.0"
+egui = "0.31"
+eframe = "0.31"
+native-tls = "0.2.18"
+ratatui = "0.30.2"
+serde_json = "1"
+
+[package.metadata.deb]
+maintainer = "SEVPN <dev@local>"
+copyright = "2026, SEVPN"
+license-file = "LICENSE"
+section = "net"
+priority = "optional"
+depends = "$auto, policykit-1 | pkexec, iproute2, dhcpcd-base | dhcpcd, systemd-resolved"
+recommends = "softether-vpnclient, softether-vpncmd, openvpn"
+maintainer-scripts = "debian/"
+extended-description = "Desktop client manager for VPN Gate servers. Connects with the SoftEther VPN Client (vpncmd) or OpenVPN; asks for administrator rights through polkit."
+assets = [
+    ["target/release/sevpn", "usr/bin/", "755"],
+    ["assets/sevpn.desktop", "usr/share/applications/", "644"],
+    ["assets/com.sevpn.gui.policy", "usr/share/polkit-1/actions/", "644"],
+    ["target/nosni/libnosni.so", "usr/lib/sevpn/", "644"],
+    ["assets/systemd/sevpn-nosni.conf", "usr/lib/systemd/system/softether-vpnclient.service.d/", "644"]
+]

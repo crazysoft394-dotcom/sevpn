@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SEVPN
+GenericName=VPN Client Manager
+Comment=VPN Gate server list and client
+Exec=pkexec /usr/bin/sevpn gui
+Terminal=false
+Icon=network-vpn
+Categories=Network;
+StartupNotify=true
+StartupWMClass=sevpn

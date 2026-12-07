@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sevpn</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1c2024;--mut:#6b7280;--line:#e3e6ea;--acc:#0e7490;--ok:#15803d;--warn:#b45309;--err:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1a1e23;--fg:#e6e8eb;--mut:#9aa3ad;--line:#2b3138;--acc:#22b8cf;--ok:#4ade80;--warn:#fbbf24;--err:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.grow{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mut)}
+.ok .dot{background:var(--ok)}.warn .dot{background:var(--warn)}
+.mut{color:var(--mut);font-size:13px}
+.err{color:var(--err)}
+button,select{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:7px;padding:6px 12px;cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+code{background:var(--bg);padding:1px 6px;border-radius:5px}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;width:140px}
+.bar i{display:block;height:100%;background:var(--acc)}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mut);font-weight:600;font-size:12px;text-transform:uppercase}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.cur td{background:color-mix(in srgb,var(--ok) 12%,transparent)}
+.tag{font-size:11px;padding:1px 6px;border-radius:4px;border:1px solid var(--line);margin-right:3px}
+</style>
+</head>
+<body>
+<main>
+<h1>sevpn</h1>
+
+<section class="card">
+  <div class="row">
+    <span id="st" class="pill grow"><span class="dot"></span><span id="stt">…</span></span>
+    <button id="auto" class="pri">Otomatik bağlan</button>
+    <button id="exit">Çıkış ülkesi</button>
+    <button id="dis">Bağlantıyı kes</button>
+  </div>
+  <div id="msg" class="mut" style="margin-top:6px"></div>
+</section>
+
+<section class="card">
+  <div class="row">
+    <span id="px" class="pill grow"><span class="dot"></span><span id="pxt">Proxy</span></span>
+    <button id="pxb"></button>
+  </div>
+  <div id="pxi" class="mut" style="margin-top:6px"></div>
+</section>
+
+<section class="card">
+  <div class="row" style="margin-bottom:8px">
+    <strong class="grow">Sunucular <span id="cnt" class="mut"></span></strong>
+    <span id="prog" class="row mut"></span>
+    <label class="mut">Protokol
+      <select id="proto"><option value="auto">otomatik</option><option value="se">SE-VPN</option><option value="ovpn-tcp">OpenVPN TCP</option><option value="ovpn-udp">OpenVPN UDP</option></select>
+    </label>
+    <label class="mut">Sırala
+      <select id="sort"><option value="ms">ping</option><option value="score">puan</option><option value="mbps">hız</option></select>
+    </label>
+    <button id="ref">Yenile</button>
+  </div>
+  <div class="tw"><table>
+    <thead><tr><th>Ülke</th><th>Sunucu</th><th>IP</th><th class="n">API Ping</th><th class="n">Mbps</th><th>Protokoller</th><th></th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table></div>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+// List fields come from VPN Gate volunteers: never trust them as HTML.
+const esc = v => String(v).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
+let S = null;
+const post = (u) => fetch(u, {method: "POST", headers: {"X-Sevpn": "1"}})
+  .then(r => r.json()).then(j => { if (j.error) $("msg").textContent = j.error; poll(); });
+
+function render() {
+  const c = S.connected, busy = S.connecting;
+  $("st").className = "pill grow " + (c ? "ok" : busy ? "warn" : "");
+  $("stt").textContent = c ? `Bağlı: ${c.host} (${c.proto})` : busy ? `Bağlanıyor: ${busy}…` : "Bağlı değil";
+  $("dis").disabled = !c;
+  $("auto").disabled = !!busy || !S.servers.length;
+  if (S.msg) $("msg").textContent = S.msg;
+
+  const p = S.proxy;
+  $("px").className = "pill grow " + (p.active ? "ok" : "");
+  $("pxt").textContent = !p.installed ? "Proxy kurulu değil (tinyproxy)" : p.active ? "Proxy açık" : "Proxy kapalı";
+  $("pxb").textContent = p.active ? "Kapat" : "Aç";
+  $("pxb").disabled = !p.installed;
+  $("pxi").innerHTML = p.installed
+    ? `Adres <code>${esc(location.hostname)}:${esc(p.port)}</code> · izinli: ${p.allow.map(a => `<code>${esc(a)}</code>`).join(" ")}` +
+      (c ? "" : ` · <span class="err">VPN bağlı değil: proxy normal internetten çıkar</span>`)
+    : "";
+
+  $("cnt").textContent = `(${S.servers.length} listede)`;
+  $("prog").innerHTML = S.loading
+    ? `liste alınıyor ${S.loaded}/${S.total || "?"} <span class="bar"><i style="width:${S.total ? 100 * S.loaded / S.total : 0}%"></i></span>` : "";
+  $("ref").disabled = S.loading;
+
+  const k = $("sort").value;
+  const rows = [...S.servers].sort((a, b) => k === "ms" ? a.ms - b.ms : b[k] - a[k]);
+  $("tb").innerHTML = rows.map(s => `<tr class="${c && c.host === s.host ? "cur" : ""}">
+    <td><strong>${esc(s.cc)}</strong></td><td>${esc(s.host)}</td><td class="mut">${esc(s.ip)}</td>
+    <td class="n">${s.ms} ms</td><td class="n">${s.mbps.toFixed(0)}</td>
+    <td>${s.protos.split(" ").map(p => `<span class="tag">${esc(p)}</span>`).join("")}</td>
+    <td><button class="pri" data-i="${s.i}" ${busy ? "disabled" : ""}>Bağlan</button></td></tr>`).join("");
+}
+
+function poll() { fetch("/api/state").then(r => r.json()).then(j => { S = j; render(); }).catch(() => $("stt").textContent = "sevpn'e ulaşılamıyor"); }
+
+$("tb").onclick = e => { const i = e.target.dataset.i; if (i) post(`/api/connect?i=${i}&p=${$("proto").value}`); };
+$("dis").onclick = () => post("/api/disconnect");
+$("auto").onclick = () => post("/api/auto");
+$("ref").onclick = () => post("/api/refresh");
+$("pxb").onclick = () => {
+  // A device that reaches this page through the proxy loses the page too once it's off.
+  if (S.proxy.active && !confirm(`Proxy kapatılsın mı?\n\nBu proxy'yi (${location.hostname}:${S.proxy.port}) kullanan cihazlar internete ve bu sayfaya erişemez. Tekrar açmak için proxy'siz bir cihaz gerekir.`)) return;
+  post(`/api/proxy?on=${S.proxy.active ? 0 : 1}`);
+};
+$("sort").onchange = () => S && render();
+$("exit").onclick = () => {
+  $("exit").disabled = true; $("exit").textContent = "Kontrol ediliyor…";
+  fetch("/api/exit").then(r => r.json()).then(j => $("msg").textContent = j.country ? `Çıkış ülkesi: ${j.country}` : `Çıkış ülkesi alınamadı: ${j.error}`)
+    .finally(() => { $("exit").disabled = false; $("exit").textContent = "Çıkış ülkesi"; });
+};
+poll(); setInterval(poll, 2000);
+</script>
+</body>
+</html>
